@@ -1,0 +1,11 @@
+﻿参考文献,支撑内容,论文对应位置
+Graves et al. 2006 [1],CTC解码、blank token机制、序列标注,第4.1节 Baseline CTC-OCR框架
+Shi et al. 2017 [2],CRNN架构、图像序列识别端到端训练,第1.1节 研究背景，第2章 相关工作
+Baek et al. 2019 [3],统一四阶段STR框架、训练/评估数据集一致性分析,第4.1节 Baseline来源
+Snell et al. 2017 [4],Prototypical Networks、类原型表征、距离度量分类,第4.3节 字符原型记忆模块
+Hopfield 1982 [5],联想记忆、吸引子动力学、内容可寻址存储,第4.3节 原型记忆理论基础
+Ramsauer et al. 2021 [6],现代Hopfield网络、记忆与注意力统一框架,第4.3节 记忆检索理论基础
+Gerstner et al. 2014 [7],LIF神经元模型、膜电位动力学、发放阈值,第4.5节 LIF证据积累
+Geifman & El-Yaniv 2017 [8],Selective Classification、分类器拒识选项,第4.6节 拒识决策理论基础
+Geifman & El-Yaniv 2019 [9],SelectiveNet、带拒识的深度神经网络,第4.6节 拒识与选择性纠错
+Zhang et al. 2025 [10],HierCode、字符层级编码与原型学习,第1.3节 相关工作启发，第4.3节 原型构建灵感

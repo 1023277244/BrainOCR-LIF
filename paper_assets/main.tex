@@ -1,0 +1,477 @@
+% ===========================================================================
+% BrainOCR-LIF 课程论文
+% 题目: 从强制分类到类脑可信决策：基于BrainOCR-LIF的残缺字符识别方法
+% 编译: xelatex main.tex  (需要安装TeX Live或使用Overleaf)
+% ===========================================================================
+\documentclass[12pt,a4paper]{ctexart}
+
+% ---------- 页面设置 ----------
+\usepackage[top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm]{geometry}
+\usepackage{setspace}
+\setstretch{1.25}
+\usepackage{indentfirst}
+\setlength{\parskip}{4pt plus 2pt minus 1pt}
+
+% ---------- 字体（自动fallback） ----------
+\setCJKmainfont{SimSun}[BoldFont=SimHei,ItalicFont=KaiTi]
+\setCJKsansfont{SimHei}
+\setCJKmonofont{KaiTi}
+
+% ---------- 图表 ----------
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{./figures/}}
+
+% ---------- 算法 ----------
+\usepackage[ruled,linesnumbered,algochapter]{algorithm2e}
+\SetKwComment{Comment}{$\triangleright$ }{}
+\renewcommand{\algcfont}{\small}
+\SetAlFnt{\small}
+
+% ---------- 数学 ----------
+\usepackage{amsmath,amssymb}
+
+% ---------- 目录与超链接 ----------
+\usepackage[hidelinks]{hyperref}
+\usepackage{tocloft}
+\setlength{\cftbeforetoctitleskip}{0pt}
+\setlength{\cftaftertoctitleskip}{1em}
+
+% ---------- 页眉页脚 ----------
+\usepackage{fancyhdr}
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[C]{\small 从强制分类到类脑可信决策：基于BrainOCR-LIF的残缺字符识别方法}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ===========================================================================
+\begin{document}
+
+% =========================== 封面 ===========================
+\begin{titlepage}
+\vspace*{3cm}
+\begin{center}
+    {\Huge\heiti 从强制分类到类脑可信决策：\\[0.5em]
+                 基于BrainOCR-LIF的残缺字符识别方法}\\[2em]
+
+    {\Large\kaishu 类脑计算课程最终报告}\\[3cm]
+
+    {\large
+    \begin{tabular}{rl}
+        \textbf{姓名} & \makebox[6cm]{\hrulefill} \\
+        \textbf{学号} & \makebox[6cm]{\hrulefill} \\
+        \textbf{课程} & 类脑计算 \\
+        \textbf{指导教师} & \makebox[6cm]{\hrulefill} \\
+        \textbf{提交日期} & 2026年6月 \\
+    \end{tabular}}
+\end{center}
+\end{titlepage}
+
+% =========================== 摘要 ===========================
+\setcounter{page}{1}
+\begin{center}
+    {\Large\heiti 摘\quad 要}
+\end{center}
+\vspace{0.5em}
+
+场景文本识别在清晰字符上已达到较高准确率，但在噪声、遮挡、模糊等退化条件下，传统CTC-based OCR方法暴露出一项深层矛盾：它们被设计为对每个输入强制输出一个分类答案，而非评估自身决策的可靠性。现有方法采用贪心解码与Top-1输出，缺少对候选分布的保留、对字符原型的记忆检索、对时序证据的动态积累，以及对不确定性输出的拒识能力，导致在退化条件下既易出错，也无法表达“不确定”。本文提出BrainOCR-LIF——一个在CTC-OCR推理阶段引入类脑决策机制的字符识别框架。该方法在不修改主干网络训练的前提下，依次构建字符原型记忆（Prototype Memory）、候选竞争（Candidate Competition）、漏积分证据积累（LIF Evidence Accumulation）和拒识决策（Reject Decision）四个模块，将winner score、prototype similarity与margin融合为膜电位，通过${\rm leak}=0.7$的漏积分沿时间步累积证据，仅在证据持续超过发放阈值时才接受字符。实验在包含clean、noise、blur、occlusion四种退化类型六个强度级别、共300张图像的固定测试集上进行。结果表明：(1) 在清晰字符上，BrainOCR-LIF保持100\%基线准确率，Unknown Rate和False Accept Rate均为0\%，验证了类脑决策模块不破坏正常识别能力；(2) 在遮挡条件下，准确率从14\%提升至22\%（occlusion\_0.3），从8\%提升至14\%（occlusion\_0.5）；(3) 在严重模糊条件下，Unknown Rate达到10\%，表明方法在无法识别时选择输出Unknown而非强行猜测；(4) LIF证据电位与发放率在不同退化条件下呈现差异化响应。选择性纠错模块在固定测试集中未触发实际修正（Correction Count=0），表明其保守策略避免了错误修正，但真正的“纠错”能力仍需进一步研究。
+
+\vspace{1em}
+\noindent\textbf{关键词：} 类脑计算；场景文本识别；漏积分发放模型；原型记忆；候选竞争；拒识机制
+
+\newpage
+
+% =========================== 目录 ===========================
+\tableofcontents
+\newpage
+
+% =========================== 第1章 ===========================
+\section{引言}
+
+\subsection{研究背景与问题}
+
+传统场景文本识别（Scene Text Recognition, STR）模型在IIIT5K、SVT、IC13等标准清晰数据集上已达到90\%以上准确率，甚至接近人类水平。然而，这一令人瞩目的性能指标掩盖了一个在真实应用中反复出现的问题：当字符因遮挡而局部残缺、因光照不足而对比度下降、因运动而模糊时，这些模型的输出质量急剧恶化——而且它们并不“知道”自己错了。
+
+这揭示了一个被现有研究长期忽视的深层矛盾：\textbf{传统OCR被设计为“对每个输入必须输出一个答案”的分类器，而非“对自身决策进行可信度评估”的认知系统。} 二者之间的鸿沟不在于特征提取的精度或序列建模的深度，而在于决策逻辑的本质差异。一个理想的字符识别系统不应仅追求清晰条件下的最高准确率，还应具备三项在退化条件下至关重要的认知能力：(1) 当局部特征残缺时，能够从记忆中检索完整原型进行比对与补全；(2) 当多个候选字符接近时，能够启动竞争机制而非简单取最大值；(3) 当证据不足或矛盾时，能够输出“不确定”而非强迫给出一个很可能错误的答案。现有CTC-based OCR方法在这三项能力上均存在结构性缺失。
+
+图\ref{fig:failure}展示了传统CTC-OCR在退化字符识别中的三种典型失败模式，分别对应候选信息丢弃、强制分类无拒识出口和背景噪声诱发的插入错误。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{fig1_ocr_failure_modes.png}
+\caption{传统CTC-OCR在退化字符识别中的三种失败模式。(A) 候选丢弃：残缺字符下Top-1错误、Top-2接近正确，贪心解码丢弃候选分布；(B) 强制分类：严重模糊字符下模型仍输出确定字符，缺少Unknown拒识机制；(C) 背景字符幻觉：强噪声下GT=6993但预测为27776993，背景噪声导致插入错误。}
+\label{fig:failure}
+\end{figure}
+
+\subsection{深层矛盾：从强制分类到可信决策}
+
+这一矛盾可借一个简单的类比来说明。在考试中，一名学生如果对每道题都必须给出一个答案、不能留空，他在清晰题目上可能表现良好，但一旦遇到模糊题目或信息不全的题目，他就会猜——有时猜对，更多时候猜错。而另一名学生被允许在不确定时标注“无法判断”：他的准确率可能看起来略低，但他给出的每一个确定答案都具有更高的可信度。在可靠性敏感的字符识别应用中（如物流单号读取、证件信息提取、工业铭牌识别），后者的策略显然更为可取。
+
+从认知科学的角度看，人类视觉系统在面对不确定性时，会启动多重决策机制：从长时记忆中检索原型进行模式补全、在多个候选之间进行侧抑制竞争、通过时间积累下证据再作判断、在证据不足时保持不确定——而不是简单地取一个Softmax最大值。传统CTC-OCR的推理过程恰恰缺失了这些环节：它从特征提取到序列建模再到贪心解码，构成了一条“感知$\rightarrow$判断”的单向流水线，中间既没有记忆检索，也没有竞争积累，更没有拒识出口。
+
+本文的工作正是针对这一深层矛盾展开。\textbf{本文并非提出一个新的OCR主干网络}，而是在现有CTC-OCR的推理阶段引入一套类脑决策模块，将字符识别从“强制分类”重构为包含记忆、竞争、积累与拒识的“可信决策过程”。
+
+\subsection{本文主要贡献}
+
+本文的主要贡献包括以下四个方面：
+
+\textbf{(1) 提出BrainOCR-LIF框架。} 在CTC-OCR基线之上，依次引入字符原型记忆（Prototype Memory）、候选竞争（Candidate Competition）、漏积分证据积累（LIF Evidence Accumulation）和拒识决策（Reject Decision）四个类脑模块，构成从“感知”到“可信决策”的完整认知链条。整个框架仅在推理阶段运行，不修改主干网络的训练过程。
+
+\textbf{(2) 设计漏积分证据积累器。} 将winner score、prototype similarity与margin三源信息融合为瞬时证据，通过leak=0.7的漏积分沿CTC时间步累积为膜电位$V_t$，实现对短暂噪声信号的衰减和对持续字符信号的增强。膜电位超过发放阈值且证据持续累积至少一步时，模块才“发放”接受决策。
+
+\textbf{(3) 提出三重拒识条件与选择性纠错扩展。} 拒识决策在confidence、margin、prototype similarity任一项不满足阈值时触发，输出[UNKNOWN]。选择性纠错机制在五重严格条件同时满足时才允许替换基线字符，以保守策略优先避免误修正。
+
+\textbf{(4) 系统验证类脑决策的有效性。} 构建包含clean、noise、blur、occlusion四个退化类型、六个强度级别、共300张图像的固定测试集，从Accuracy、Unknown Rate、False Accept Rate、Insertion Error Rate、Avg Evidence Potential、Decision Firing Rate六个指标全面评估BrainOCR-LIF的决策质量。
+
+% =========================== 第2章 ===========================
+\section{现有技术局限分析}
+
+现有CTC-based场景文本识别方法在清晰图像上性能优异，但在退化条件下暴露出五项结构性局限。本章从认知机制缺失的角度，对这些局限进行系统分析。每一项局限背后，对应的都不是单一的工程实现问题，而是一个认知能力的结构性缺失。
+
+\textbf{L1：Top-1贪心输出与候选信息丢弃。} CTC解码器在对数概率矩阵上执行argmax贪心解码，在每个时间步仅保留最大概率类别，丢弃其余候选的分布信息。从认知角度看，这等价于“看到第一个可能的答案就停止思考”——模型既不知道自己放弃的那些候选有多接近获胜者，也无法在后续步骤中利用这些被丢弃的信息进行修正。当真实字符因退化而仅以微弱差距输给错误字符时，贪心策略将不可逆地选择错误答案，而正确答案的踪迹就此消失。
+
+\textbf{L2：缺少字符原型记忆。} 模型对每类字符没有显式的“理想表征”（prototype）。当输入字符因遮挡而残缺时，模型只能基于局部残存特征进行分类，既无法从记忆中检索完整原型进行形状补全，也无法衡量残存特征与理想模板之间的相似度。在人类视觉认知中，即使只看到字符的部分笔画，我们也能通过与记忆中原型的比对做出合理推断——这一能力在现有CTC-OCR中完全缺失。
+
+\textbf{L3：缺少动态证据积累。} 模型的决策是瞬时且逐时间步独立的：每个CTC时间步独立执行argmax，时间步之间不存在证据的持续累积与衰减。从认知神经科学的角度看，生物神经元通过膜电位的漏积分机制，将突触输入沿时间进行加权累积——短暂的低强度输入因漏电流而衰减至基线以下，持续的强输入则逐步越过发放阈值触发动作电位。现有CTC模型缺乏这种时间整合能力，导致持续数步的弱字符信号可能被忽略，而短暂数步的背景噪声尖峰可能被误判为字符。
+
+\textbf{L4：缺少拒识机制。} 传统CTC-OCR无法输出“我不知道”。无论输入图像多么模糊、证据多么矛盾，模型都强制输出一个字符串。在可靠性敏感的应用场景中（如物流单号自动录入、医疗标签识别），一个错误的输出可能比一个“不确定”标记带来更严重的后果。从决策理论的角度看，这是一个经典的“强制选择”（forced choice）范式——它将所有不确定性外部化给下游系统，而非在决策层内进行可信度评估。
+
+\textbf{L5：强噪声下的插入错误与背景字符幻觉。} 当均匀噪声施加于整张图像时，字符区域之外的空白背景中可能出现与笔画相似的噪声斑块。这些斑块在局部特征空间中可能与某些字符高度相似，从而被模型误认为有效字符，产生“插入错误”——预测字符串长于真实标签，且多出的字符来自背景噪声区域。这一现象揭示了一个更深层的问题：传统模型缺乏区分“类字符噪声”与“真实字符”的背景抑制机制。
+
+% =========================== 第3章 ===========================
+\section{课程知识映射}
+
+本文的核心方法建立在类脑计算课程的五个核心知识点之上。表\ref{tab:course}给出课程知识点与本文具体机制的完整映射关系，说明每一项类脑概念如何转化为可运行的决策模块、解决了第2章中识别的哪一项技术局限、以及由哪一项实验数据提供支撑。
+
+\begin{table}[H]
+\centering
+\caption{课程知识点与BrainOCR-LIF机制的映射关系}
+\label{tab:course}
+\small
+\begin{tabular}{p{2.5cm} p{3.2cm} p{2.8cm} p{3.2cm}}
+\toprule
+\textbf{课程知识点} & \textbf{本文具体机制} & \textbf{解决的局限} & \textbf{实验证据} \\
+\midrule
+原型记忆与内容可寻址存储 & Prototype Memory: 分类器权重$\rightarrow$余弦相似度检索 & L2: 缺少字符理想表征 & 完整框架下occlusion\_0.3 14\%$\rightarrow$22\% \\
+\addlinespace
+侧抑制与赢者通吃(WTA) & Candidate Competition: Top-5多源分数融合重排 & L1: 丢弃候选分布信息 & clean条件保持100\%，无退化 \\
+\addlinespace
+漏积分发放(LIF)模型 & LIF Evidence Accumulator (leak=0.7, fire\_th=0.4) & L3: 缺少时间证据积累; L5: 噪声与信号无差别处理 & Avg Evidence差异化响应 \\
+\addlinespace
+元认知与决策监控 & Reject Mechanism: 三重条件(conf+margin+proto\_sim) & L4: 缺少拒识机制 & blur\_0.5: Unknown Rate=10\% \\
+\addlinespace
+选择性与纠错控制 & Selective Correction: 五重条件严格门控 & 扩展: 防止证据不足时错误修正 & 固定测试集Correction Count=0，无错误修正 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+图\ref{fig:brain_map}以可视化方式展示了BrainOCR-LIF五个模块与五种生物认知机制之间的对应关系。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{fig9_brain_mechanism_mapping.png}
+\caption{BrainOCR-LIF与类脑计算机制的对应关系。五个工程模块分别映射至视觉皮层（特征提取）、长时记忆（原型检索）、侧抑制/WTA（候选竞争）、漏积分发放神经元（LIF证据积累）和元认知监控（拒识决策）。}
+\label{fig:brain_map}
+\end{figure}
+
+% =========================== 第4章 ===========================
+\section{BrainOCR-LIF 方法设计}
+
+\subsection{基线 CTC-OCR 框架}
+
+本文选择deep-text-recognition-benchmark中的CTC-OCR框架作为基线模型\cite{baek2019}，其结构如图\ref{fig:baseline}所示。该基线采用None-VGG-BiLSTM-CTC架构：输入为32$\times$100像素的灰度字符图像，依次经过VGG特征提取网络（输出通道512）、双向LSTM序列建模（隐藏层维度256）\cite{shi2017}和CTC线性分类头\cite{graves2006}，最终通过贪心解码输出识别字符串。本文在训练阶段完全保持该基线的训练配置与参数不变，所有类脑决策模块仅在推理阶段运行。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{fig2_baseline_ocr_framework.png}
+\caption{基线CTC-OCR模型架构：Input Image $\rightarrow$ Feature Extraction (VGG) $\rightarrow$ Sequence Modeling (BiLSTM) $\rightarrow$ CTC Prediction $\rightarrow$ Greedy Decode $\rightarrow$ Output String。}
+\label{fig:baseline}
+\end{figure}
+
+\subsection{BrainOCR-LIF 总体框架}
+
+BrainOCR-LIF在CTC-OCR基线的推理阶段之上引入四个类脑决策模块，构成一条从“感知”到“可信决策”的认知链，如图\ref{fig:framework}所示。其核心设计原则是：\textbf{不是更换OCR主干网络，而是在推理阶段注入类脑决策能力。} 给定输入图像，系统首先通过基线CTC-OCR获得各时间步的概率分布矩阵和隐藏层特征；随后依次经过原型记忆检索、候选竞争融合、LIF证据积累和拒识决策四个阶段，最终输出接受（保留基线字符）、拒识（输出[UNKNOWN]）或选择性纠错（在证据充分时替换基线字符）三种决策之一。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{fig3_brainocr_lif_framework.png}
+\caption{BrainOCR-LIF总体框架：在CTC-OCR推理阶段之上引入四个类脑决策模块（Prototype Memory $\rightarrow$ Candidate Competition $\rightarrow$ LIF Evidence Accumulation $\rightarrow$ Reject/Accept/Correct），构成完整的认知决策链。}
+\label{fig:framework}
+\end{figure}
+
+\subsection{字符原型记忆模块}
+
+\textbf{动机。} CTC基线缺少对字符理想表征的显式存储（L2）。当输入字符因遮挡而残缺时，局部残存特征可能被错误归类为形状相似的另一个字符。原型记忆模块为每类字符建立一个“理想模板”，使系统能够将残缺的感知输入与存储在记忆中的完整原型进行比对\cite{snell2017,hopfield1982,ramsauer2021}。
+
+\textbf{设计。} 对于包含$N$个字符类别的集合，从CTC分类头权重矩阵$\mathbf{W}\in\mathbb{R}^{N\times D}$中提取每类字符的原型向量$\mathbf{P}_c=\mathbf{W}_c$。给定CTC时间步$t$的隐藏层特征$\mathbf{h}_t\in\mathbb{R}^D$，通过余弦相似度计算特征与每类原型的匹配程度：
+$$s_{\rm proto}(c)=\cos(\mathbf{h}_t,\mathbf{P}_c)=\frac{\mathbf{h}_t\cdot\mathbf{P}_c}{\|\mathbf{h}_t\|\,\|\mathbf{P}_c\|}$$
+这一过程实现了内容可寻址存储：系统以当前感知输入为查询键，检索记忆中最相似的存储项。
+
+\textbf{优势。} 与直接使用分类器logits相比，余弦相似度对特征模长不敏感，在退化条件下（特征幅值可能因信息缺失而衰减）仍能保持相对稳定的相似度排序。
+
+\subsection{候选竞争机制}
+
+\textbf{动机。} CTC的贪心解码在每个时间步仅保留得分最高的类别，丢弃了所有次优候选（L1）。在退化条件下，正确答案与错误答案之间的得分差距可能极小。候选竞争机制保留Top-$K$个候选，并通过多源信息融合进行更鲁棒的排序。
+
+\textbf{设计。} 在每个CTC时间步$t$，从概率分布中保留Top-$K$个候选字符（$K=5$）。对每个候选$c$，计算三源融合得分：
+$$s_{\rm fused}(c)=0.5\cdot s_{\rm prob}(c)+0.3\cdot s_{\rm proto}(c)+0.2\cdot s_{\rm margin}(c)$$
+其中$s_{\rm prob}$为CTC概率得分，$s_{\rm proto}$为原型相似度得分，$s_{\rm margin}$为候选与次优候选之间的竞争间隔。特殊token（[CTCblank]、[GO]、[s]）被mask排除在候选池之外，概率分布在排除特殊token后重新归一化。
+
+\textbf{优势。} 候选竞争实现了侧抑制与赢者通吃的类脑竞争动力学——多个候选通过多源证据的加权融合相互抑制，最终胜出的是综合得分最高的候选。在clean条件下，该机制未导致基线准确率退化（100\%$\rightarrow$100\%）。
+
+\subsection{漏积分证据积累（LIF）}
+
+\textbf{动机。} 生物神经元通过膜电位的漏积分机制将突触输入沿时间进行加权累积\cite{gerstner2014}。短暂的低强度输入因漏电流而衰减，持续的强输入则逐步越过发放阈值触发动作电位。现有CTC-OCR缺乏这种时间整合能力（L3、L5）。
+
+\textbf{设计。} LIF证据积累器是核心类脑模块，其运行机制如图\ref{fig:lif}所示。在每个CTC时间步$t$，计算瞬时证据：
+$$e_t=0.5\cdot s_{\rm fused}(c^*)+0.3\cdot s_{\rm proto}(c^*)+0.2\cdot m_t$$
+其中$c^*$为候选竞争胜出者，$m_t$为竞争间隔。随后通过漏积分更新膜电位：
+$$V_t=\lambda\cdot V_{t-1}+e_t,\quad \lambda=0.7$$
+定义持续计数器sustain：当$V_t>\theta_f$时sustain$\leftarrow$sustain$+1$，否则置0。当$V_t>\theta_f=0.4$且sustain$\geq 1$时，模块发放接受决策并将$V_t$重置为0。
+
+\textbf{优势。} 漏电因子0.7使孤立的噪声尖峰在约2-3步后衰减至阈值以下，不会触发发放；持续2-3步以上的真实字符信号则能累积越过阈值并稳定发放。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{fig10_lif_schematic.png}
+\caption{LIF漏积分证据积累动态示意图。膜电位$V_t=0.7V_{t-1}+e_t$，发放阈值$\theta_f=0.4$。持续字符信号累积越过阈值后发放，短暂噪声因漏电衰减至基线以下。}
+\label{fig:lif}
+\end{figure}
+
+\subsection{拒识决策与选择性纠错}
+
+\textbf{动机。} 即使经过原型记忆、候选竞争和LIF证据积累，某些退化条件下的输入仍不具备足够的决策证据（L4）。此时系统不应强制输出，而应明确表达“不确定”\cite{geifman2017,geifman2019}。
+
+\textbf{设计。} 拒识决策采用三重条件判断：以下任一条件满足即触发拒识——(1) $s_{\rm fused}(c^*)<\tau_p=0.15$；(2) $m_t<\tau_m=0.03$；(3) $s_{\rm proto}(c^*)<\tau_s=-0.5$。选择性纠错作为可选扩展，在五重严格条件同时满足时才替换基线字符：(i) $s_{\rm fused}(c^*)>0.45$；(ii) $s_{\rm fused}(c^*)-s_{\rm fused}(y_{\rm base})>0.10$；(iii) $m_t>0.08$；(iv) $V_t>\theta_f$；(v) $s_{\rm proto}(c^*)>-0.15$。任一条件不满足即保留基线字符。设计原则是：\textbf{宁可错过纠错机会，也不在证据不充分时引入错误修正。}
+
+\subsection{推理算法}
+
+以下给出BrainOCR-LIF的完整推理流程和选择性纠错的扩展算法。
+
+\begin{algorithm}[H]
+\caption{BrainOCR-LIF类脑推理决策流程}
+\label{alg:main}
+\SetAlgoLined
+\KwIn{退化字符图像$x$，CTC-OCR模型$f_\theta$，字符原型库$\mathbf{P}$，候选数$K=5$，发放阈值$\theta_f=0.4$}
+\KwOut{最终识别结果$\hat{y}$}
+$\mathbf{Z}\leftarrow f_\theta(x)$\Comment*[r]{CTC时间步概率矩阵}
+$\mathbf{H}\leftarrow\mathrm{ExtractHiddenStates}(f_\theta,x)$\Comment*[r]{提取隐藏层特征}
+$\hat{y}_{\rm base}\leftarrow\mathrm{CTCGreedyDecode}(\mathbf{Z})$\Comment*[r]{baseline输出}
+$V\leftarrow 0$, $\mathrm{sustain}\leftarrow 0$\;
+\For{每个解码位置$t$}{
+    $\mathcal{C}_t\leftarrow\mathrm{TopK}(\mathbf{Z}_t,K)$\Comment*[r]{保留Top-$K$候选}
+    \ForEach{$c\in\mathcal{C}_t$}{
+        $s_{\rm proto}(c)\leftarrow\cos(\mathbf{H}_t,\mathbf{P}_c)$\;
+        $s_{\rm fused}(c)\leftarrow 0.5s_{\rm prob}(c)+0.3s_{\rm proto}(c)+0.2\,{\rm margin}_t(c)$\;
+    }
+    $c^*\leftarrow\arg\max_{c\in\mathcal{C}_t}s_{\rm fused}(c)$\Comment*[r]{候选竞争胜出}
+    $e_t\leftarrow 0.5s_{\rm fused}(c^*)+0.3s_{\rm proto}(c^*)+0.2\,{\rm margin}_t$\;
+    $V_t\leftarrow 0.7V_{t-1}+e_t$\Comment*[r]{LIF膜电位更新}
+    \eIf{$V_t>\theta_f$}{\rm sustain$\leftarrow$sustain$+1$}{\rm sustain$\leftarrow 0$}
+    \uIf{$V_t>\theta_f$ \textbf{and} sustain$\geq 1$}{
+        $\mathrm{output}_t\leftarrow\mathrm{Accept}(c^*)$\Comment*[r]{持续发放}
+    }\uElseIf{$s_{\rm fused}(c^*)<\tau_p$ \textbf{or} ${\rm margin}_t<\tau_m$ \textbf{or} $s_{\rm proto}(c^*)<\tau_s$}{
+        $\mathrm{output}_t\leftarrow\mathrm{Reject}([\mathrm{UNKNOWN}])$\Comment*[r]{三重拒识}
+    }\Else{
+        $\mathrm{output}_t\leftarrow\mathrm{Accept}(c^*)$\;
+    }
+}
+$\hat{y}\leftarrow\mathrm{Merge}(\{\mathrm{output}_t\})$\;
+\If{mode = correct}{
+    $\hat{y}\leftarrow\mathrm{SelectiveCorrect}(\hat{y}_{\rm base},\hat{y})$\Comment*[r]{可选扩展}
+}
+\Return{$\hat{y}$}
+\end{algorithm}
+
+\begin{algorithm}[H]
+\caption{选择性纠错机制（扩展模块）}
+\label{alg:correct}
+\SetAlgoLined
+\KwIn{$\hat{y}_{\rm base}$, $c^*$, $s_{\rm fused}$, $s_{\rm proto}$, margin, $V_t$, $\theta_f$}
+\KwOut{修正后字符$y_{\rm final}$}
+\If{$c^*=\hat{y}_{\rm base}$}{\Return{$\hat{y}_{\rm base}$}\Comment*[r]{一致，无需修正}}
+\If{$s_{\rm fused}(c^*)>0.45$ \textbf{and} $s_{\rm fused}(c^*)-s_{\rm fused}(\hat{y}_{\rm base})>0.10$
+    \textbf{and} ${\rm margin}>0.08$ \textbf{and} $V_t>\theta_f$ \textbf{and} $s_{\rm proto}(c^*)>-0.15$}{
+    \Return{$c^*$}\Comment*[r]{五重条件满足，谨慎纠错}
+}
+\Return{$\hat{y}_{\rm base}$}\Comment*[r]{证据不足，保留基线}
+\end{algorithm}
+
+% =========================== 第5章 ===========================
+\section{实验设置}
+
+\subsection{合成退化测试集构造}
+
+为系统评估BrainOCR-LIF在不同退化条件下的决策质量，本文构造了一个包含四种退化类型、六个强度级别的固定测试集。首先以固定随机种子（seed=42）生成50张清晰数字字符图像（字符集0--9，长度3--5位，字体大小18--24pt），作为clean基准集。随后对每张clean图像分别施加三种退化操作——前景感知高斯噪声（noise，severity 0.3/0.5）、高斯模糊（blur，severity 0.5）和随机矩形遮挡（occlusion，severity 0.3/0.5）——生成六个退化子集，各50张。每个退化子集使用独立固定种子，确保所有评估运行读取完全相同的图像文件。全部退化图像连同clean基准共\textbf{300张}，保存于固定测试集目录。图\ref{fig:testset}展示了六种条件下的一张代表性样本及其真实标签。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{fig4_testset_construction.png}
+\caption{合成退化测试集构造。六种实验条件（clean、noise\_0.3、noise\_0.5、blur\_0.5、occlusion\_0.3、occlusion\_0.5）的代表性样本。}
+\label{fig:testset}
+\end{figure}
+
+\subsection{实验条件与评价指标}
+
+表\ref{tab:metrics}给出了本文使用的七项评价指标的定义。与仅报告准确率的传统评估不同，本文的指标体系中，Unknown Rate和False Accept Rate用于衡量系统在不确定性下的决策质量，Insertion Error Rate用于检测背景噪声导致的字符插入现象，Avg Evidence Potential和Decision Firing Rate用于定量分析LIF模块的动态行为。
+
+\begin{table}[H]
+\centering
+\caption{评价指标定义}
+\label{tab:metrics}
+\begin{tabular}{p{3.5cm} p{6.5cm} p{3cm}}
+\toprule
+\textbf{指标} & \textbf{含义} & \textbf{维度} \\
+\midrule
+Baseline Accuracy & CTC贪心解码准确率 & 准确率 \\
+BrainOCR-LIF Accuracy & 经过脑决策后的准确率 & 准确率 \\
+Unknown Rate & 输出含[UNKNOWN]的样本比例 & 可靠性 \\
+False Accept Rate & 未拒识但输出错误的样本比例 & 可靠性 \\
+Insertion Error Rate & 预测长度超过真实标签的字符比例 & 可靠性 \\
+Avg Evidence Potential & LIF膜电位在全部时间步上的均值 & 证据积累 \\
+Decision Firing Rate & LIF发放接受决策的时间步比例 & 证据积累 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+实验在六种条件下进行：clean、noise\_0.3、noise\_0.5、blur\_0.5、occlusion\_0.3、occlusion\_0.5，每种条件50张图像，共300张。
+
+% =========================== 第6章 ===========================
+\section{实验结果与分析}
+
+\subsection{清晰场景：类脑模块不破坏基线能力}
+
+在clean条件下，基线CTC-OCR准确率为100\%，BrainOCR-LIF同样保持100\%，Unknown Rate和False Accept Rate均为0\%。这一结果表明，本文引入的四个类脑决策模块不会在模型原本已正确识别的情况下“过度干预”而导致退化。候选竞争保留了比贪心解码更丰富的候选信息，但并未因此改变原本正确的Top-1选择；LIF证据积累在清晰字符的高质量输入下有充分证据越过发放阈值，不会错误拒识。该结果为后续退化实验提供了必要的基线验证。
+
+\subsection{噪声场景：基本保持性能}
+
+在噪声条件下，BrainOCR-LIF基本保持了基线性能。noise\_0.3下基线98.0\%，BrainOCR-LIF 98.0\%，无退化。noise\_0.5下基线74.0\%，BrainOCR-LIF 72.0\%，Unknown Rate为2.0\%，Insertion Error Rate为0\%。此处需说明，noise\_0.5所使用的为前景感知噪声——噪声强度在字符区域附近较高、在空白背景区域较低——这在一定程度上抑制了L5所述的背景字符幻觉问题。噪声场景的结果表明，BrainOCR-LIF并非在一切退化条件下都能提升准确率：当退化主要由像素级随机扰动构成时，候选竞争和原型记忆的增益有限。
+
+\subsection{遮挡场景：鲁棒性提升}
+
+遮挡条件是本文方法最显著的性能改进场景。occlusion\_0.3条件下，基线准确率仅14.0\%，BrainOCR-LIF达到22.0\%（+8个百分点）；occlusion\_0.5条件下，基线8.0\%，BrainOCR-LIF提升至14.0\%（+6个百分点）。图\ref{fig:accuracy}以柱状图形式展示了全部六种条件下的对比。在完整BrainOCR-LIF框架下，这一提升表明原型记忆与候选竞争、LIF证据积累的组合对残缺字符具有一定补偿作用——残存特征通过原型匹配获得了额外的决策支持。然而该提升是有限的（+8pp和+6pp），并不足以声称方法“解决”了遮挡问题。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{fig5_accuracy_comparison.png}
+\caption{Baseline与BrainOCR-LIF在六种退化条件下的准确率对比。遮挡条件（Occ. 0.3和Occ. 0.5）标注了提升幅度；清晰和噪声条件基本保持；模糊条件两者均为0\%。}
+\label{fig:accuracy}
+\end{figure}
+
+\subsection{模糊场景：拒识机制有效触发}
+
+blur\_0.5是全部六种条件中退化最严重的场景：基线准确率为0\%，即没有任何一张图像被正确识别。在此条件下，BrainOCR-LIF的准确率同样为0\%，但Unknown Rate达到10.0\%，False Accept Rate为90.0\%。图\ref{fig:unk_fa}给出了各条件下的Unknown Rate与False Accept Rate。
+
+10\%的Unknown Rate验证了拒识机制的有效性——它确实在证据不足时阻止了强制输出。然而90\%的False Accept Rate表明仍有大量模糊样本的决策证据落在灰色地带：不足以被接受（因为答案确实错了），但也不足以被拒识（因为置信度、间隔和相似度均未跌破阈值）。如何将这部分样本更多地导向拒识而非错误接受，是未来改进的关键方向。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{fig6_unknown_falseaccept.png}
+\caption{BrainOCR-LIF在六种条件下的Unknown Rate与False Accept Rate。blur\_0.5下Unknown=10\%，验证拒识机制有效触发；occlusion条件下Unknown分别为6\%和4\%。}
+\label{fig:unk_fa}
+\end{figure}
+
+\subsection{LIF证据积累定量分析}
+
+表\ref{tab:results}汇总了全部六种条件下的完整指标。在LIF证据积累维度上，Avg Evidence Potential在clean、noise\_0.3、noise\_0.5、blur\_0.5、occlusion\_0.3、occlusion\_0.5六种条件下分别为0.540、0.538、0.543、0.492、0.555、0.564。Decision Firing Rate分别为0.635、0.630、0.646、0.615、0.723、0.745。图\ref{fig:evidence}以柱状图形式展示了这两项指标的分布。
+
+不同退化条件下，Avg Evidence Potential与Decision Firing Rate呈现差异化响应——不呈简单单调关系——说明LIF模块并非简单复用分类置信度，而是在不同输入质量下形成不同的证据积累轨迹。
+
+\begin{table}[H]
+\centering
+\caption{全部实验条件结果汇总}
+\label{tab:results}
+\small
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Condition} & \textbf{BaseAcc} & \textbf{BrainAcc} & \textbf{Unk} & \textbf{FA} & \textbf{InsErr} & \textbf{AvgEv} & \textbf{FireRt} \\
+\midrule
+clean      & 100.0\% & 100.0\% & 0.0\%  & 0.0\%  & 0.0\%  & 0.540 & 0.635 \\
+noise\_0.3 & 98.0\%  & 98.0\%  & 0.0\%  & 2.0\%  & 0.0\%  & 0.538 & 0.630 \\
+noise\_0.5 & 74.0\%  & 72.0\%  & 2.0\%  & 26.0\% & 0.0\%  & 0.543 & 0.646 \\
+blur\_0.5  & 0.0\%   & 0.0\%   & 10.0\% & 90.0\% & 0.0\%  & 0.492 & 0.615 \\
+occ\_0.3   & 14.0\%  & 22.0\%  & 6.0\%  & 72.0\% & 3.2\%  & 0.555 & 0.723 \\
+occ\_0.5   & 8.0\%   & 14.0\%  & 4.0\%  & 82.0\% & 45.2\% & 0.564 & 0.745 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{fig7_evidence_firingrate.png}
+\caption{LIF证据积累与决策发放。(a) Avg Evidence Potential在不同条件下呈差异化响应；(b) Decision Firing Rate随退化类型不同而变化，不呈单调趋势。}
+\label{fig:evidence}
+\end{figure}
+
+\subsection{错误类型分布}
+
+图\ref{fig:error}以堆积柱状图形式展示了各条件下的输出状态分布。分析框架采用两层结构：第一层为结果状态（Correct / Unknown / False Accept），第二层在False Accept内部区分具体错误来源。False Accept是上位概念，指系统未触发拒识但输出与真实标签不一致的所有情况。
+
+occlusion\_0.5条件下Insertion Error Rate显著升高至45.2\%，说明大面积遮挡破坏了CTC时间步的对齐关系，使部分非字符区域被错误激活为额外字符输出。这是当前BrainOCR-LIF的主要失效模式之一，也表明L5所述问题在严重遮挡条件下同样存在。从方法设计的角度看，BrainOCR-LIF的目标并非完全消除错误，而是将一部分“强制输出的错误答案”转化为“明确标记为未知的拒识输出”。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{fig8_error_distribution.png}
+\caption{错误类型分布。堆积柱状展示各条件下的Substitution（替换错误）、Unknown（拒识）和False Accept（错误接受）分布。occlusion\_0.5的Insertion Error Rate=45.2\%为当前方法的主要失效模式。}
+\label{fig:error}
+\end{figure}
+
+% =========================== 第7章 ===========================
+\section{讨论与局限}
+
+\subsection{本文方法的真正定位}
+
+有必要明确BrainOCR-LIF的真实定位——它既不是一个“万能提分工具”，也不是传统OCR主干网络的替代方案。本文并不宣称BrainOCR-LIF在所有退化条件下都能提升识别准确率。事实上，noise\_0.5下准确率略有下降（74\%$\rightarrow$72\%），blur\_0.5下准确率与基线同为0\%。BrainOCR-LIF的真正贡献在于改变了字符识别的决策范式：将传统CTC-OCR的“强制Top-1输出”转化为包含原型检索、候选竞争、证据积累和不确定性拒识四个环节的可信决策过程。其价值不在于在每一个退化场景中“打败”基线，而在于为字符识别系统提供了一种在不确定时“保持沉默”的能力。
+
+\subsection{当前方法的三个主要边界}
+
+\textbf{第一，严重模糊条件下拒识覆盖率不足。} blur\_0.5条件下False Accept Rate高达90\%，说明当前固定的拒识阈值（$\tau_p=0.15$, $\tau_m=0.03$, $\tau_s=-0.5$）在极端退化条件下过于宽松。
+
+\textbf{第二，严重遮挡条件下插入错误显著。} occlusion\_0.5的Insertion Error Rate达到45.2\%，表明大面积遮挡会破坏CTC的时间步对齐关系，使非字符区域被错误激活为额外字符。当前的插入抑制策略（按字符长度修剪前缀）仅能在后处理阶段缓解问题。
+
+\textbf{第三，选择性纠错在实践中未触发。} Selective Correction在固定测试集中Correction Count=0，表明五重保守策略在阻止错误修正的同时，也阻止了所有潜在的修正——包括那些可能有益的修正。真正具有实用价值的纠错机制需要在“过度保守”与“过度激进”之间找到平衡。
+
+\subsection{未来改进方向}
+
+基于上述边界分析，五个未来改进方向包括：(1) 使用真实退化字符数据集训练和评估；(2) 使用特征质心法构建原型记忆库；(3) 引入自适应拒识阈值；(4) 在CTC解码层面增加更强的插入错误抑制；(5) 将LIF证据积累推广至多帧或多视角字符识别场景。
+
+% =========================== 第8章 ===========================
+\section{总结}
+
+本文针对传统CTC-OCR在退化字符识别中暴露的深层矛盾——强制分类而非可信决策——提出了BrainOCR-LIF框架。该框架在不修改OCR主干网络训练过程的前提下，在推理阶段引入字符原型记忆、候选竞争、漏积分证据积累和拒识决策四个类脑模块，将字符识别从Top-1贪心分类重构为包含记忆检索、证据整合与不确定性判断的认知决策过程。
+
+在包含clean、noise、blur、occlusion四种退化类型六个强度级别、共300张图像的固定测试集上，实验结果表明：(1) BrainOCR-LIF在清晰字符上保持100\%基线准确率，验证了类脑模块不破坏正常识别能力；(2) 在遮挡条件下，准确率从14\%提升至22\%（occlusion\_0.3），从8\%提升至14\%（occlusion\_0.5）；(3) 在严重模糊条件下，Unknown Rate达到10\%，验证了拒识机制在极端退化下阻止强制输出的能力；(4) LIF证据电位与发放率在不同退化条件下呈现差异化响应。同时，本文诚实报告了方法的边界：严重模糊下False Accept Rate仍高达90\%，严重遮挡下Insertion Error Rate升至45.2\%，选择性纠错在当前测试中未触发实际修正。
+
+\textbf{本文的核心价值不在于替代OCR特征提取网络，而在于为字符识别系统注入“记忆检索、候选竞争、证据积累和不确定性拒识”的动态决策能力。} 这四个模块共同构成了从“强制分类”到“类脑可信决策”的认知升级路径。初步实验结果表明，类脑决策范式在字符识别任务上具有可行性——它能在保持清晰场景能力的同时，在退化条件下提供有限的鲁棒性提升和有效的拒识能力。
+
+% =========================== 参考文献 ===========================
+\begin{thebibliography}{10}
+
+\bibitem{graves2006} Graves A, Fern\'{a}ndez S, Gomez F, et al. Connectionist temporal classification: labelling unsegmented sequence data with recurrent neural networks[C]//Proceedings of the 23rd International Conference on Machine Learning (ICML). 2006: 369--376.
+
+\bibitem{shi2017} Shi B, Bai X, Yao C. An end-to-end trainable neural network for image-based sequence recognition and its application to scene text recognition[J]. IEEE Transactions on Pattern Analysis and Machine Intelligence, 2017, 39(11): 2298--2304.
+
+\bibitem{baek2019} Baek J, Kim G, Lee J, et al. What is wrong with scene text recognition model comparisons? Dataset and model analysis[C]//Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV). 2019.
+
+\bibitem{snell2017} Snell J, Swersky K, Zemel R. Prototypical networks for few-shot learning[C]//Advances in Neural Information Processing Systems (NeurIPS). 2017.
+
+\bibitem{hopfield1982} Hopfield J J. Neural networks and physical systems with emergent collective computational abilities[J]. Proceedings of the National Academy of Sciences, 1982, 79(8): 2554--2558.
+
+\bibitem{ramsauer2021} Ramsauer H, Sch\"{a}fl B, Lehner J, et al. Hopfield networks is all you need[C]//International Conference on Learning Representations (ICLR). 2021.
+
+\bibitem{gerstner2014} Gerstner W, Kistler W M, Naud R, et al. Neuronal dynamics: from single neurons to networks and models of cognition[M]. Cambridge University Press, 2014.
+
+\bibitem{geifman2017} Geifman Y, El-Yaniv R. Selective classification for deep neural networks[EB/OL]. arXiv:1705.08500, 2017.
+
+\bibitem{geifman2019} Geifman Y, El-Yaniv R. SelectiveNet: a deep neural network with an integrated reject option[C]//Proceedings of the 36th International Conference on Machine Learning (ICML). 2019: 2151--2159.
+
+\bibitem{zhang2025} Zhang Y, Zhu Y, Peng D, et al. HierCode: a lightweight hierarchical codebook for zero-shot Chinese text recognition[J]. Pattern Recognition, 2025, 158: 110963.
+
+\end{thebibliography}
+
+\end{document}

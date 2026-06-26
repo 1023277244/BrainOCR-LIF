@@ -1,0 +1,8 @@
+﻿指标,含义,用途
+Baseline Accuracy,CTC 贪心解码准确率,衡量原始模型的识别能力
+BrainOCR-LIF Accuracy,经过脑决策后的准确率,衡量类脑决策模块的最终识别效果
+Unknown Rate,输出含 [UNKNOWN] 的样本比例,衡量系统在不确定时拒识的频次
+False Accept Rate,未拒识但输出错误的样本比例,衡量系统错误自信的程度——越低越好
+Insertion Error Rate,预测长度超过真实标签的字符比例,检测背景噪声/遮挡导致的虚假字符激活
+Avg Evidence Potential,LIF 膜电位在全部时间步上的均值,衡量证据积累的整体水平，用于分析 LIF 模块行为
+Decision Firing Rate,LIF 发放接受决策的时间步比例,衡量 LIF 模块的决策活跃度，在不同退化条件下应呈差异化

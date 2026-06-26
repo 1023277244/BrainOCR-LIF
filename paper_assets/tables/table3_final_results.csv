@@ -1,0 +1,7 @@
+﻿Condition,Baseline Acc,BrainOCR-LIF Acc,Unknown Rate,False Accept,InsErr,Avg Evidence,Firing Rate
+clean,100.0,100.0,0.0,0.0,0.0,0.54,0.635
+noise_0.3,98.0,98.0,0.0,2.0,0.0,0.538,0.63
+noise_0.5,74.0,72.0,2.0,26.0,0.0,0.543,0.646
+blur_0.5,0.0,0.0,10.0,90.0,0.0,0.492,0.615
+occlusion_0.3,14.0,22.0,6.0,72.0,3.2,0.555,0.723
+occlusion_0.5,8.0,14.0,4.0,82.0,45.2,0.564,0.745
